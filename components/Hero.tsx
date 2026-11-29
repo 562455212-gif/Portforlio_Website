@@ -13,7 +13,8 @@ const NAV_ITEMS = [
   'Contact',
 ]
 
-const HERO_VIDEO = '/hero.mp4'
+// Cache-bust so browsers do not keep a stuck first-frame response.
+const HERO_VIDEO = '/hero.mp4?v=4'
 
 const ease = [0.16, 1, 0.3, 1] as const
 
@@ -24,29 +25,56 @@ export default function Hero() {
     const video = videoRef.current
     if (!video) return
 
-    video.muted = true
-    video.defaultMuted = true
-    video.playsInline = true
+    const unlock = () => {
+      video.defaultMuted = true
+      video.muted = true
+      video.playsInline = true
+      video.setAttribute('muted', '')
+      video.setAttribute('playsinline', '')
+      video.setAttribute('webkit-playsinline', '')
+    }
 
     const tryPlay = () => {
-      const playPromise = video.play()
-      if (playPromise !== undefined) {
-        playPromise.catch(() => {
-          // Autoplay can still fail until a user gesture; retry on interaction.
-        })
+      unlock()
+      if (video.paused) {
+        void video.play().catch(() => {})
       }
     }
 
+    unlock()
     tryPlay()
-    video.addEventListener('loadeddata', tryPlay)
+
+    const events = [
+      'loadedmetadata',
+      'loadeddata',
+      'canplay',
+      'canplaythrough',
+    ] as const
+    events.forEach((eventName) => video.addEventListener(eventName, tryPlay))
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tryPlay()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+
     const onInteract = () => tryPlay()
-    window.addEventListener('touchstart', onInteract, { once: true })
-    window.addEventListener('click', onInteract, { once: true })
+    window.addEventListener('pointerdown', onInteract)
+    window.addEventListener('touchstart', onInteract)
+    window.addEventListener('keydown', onInteract)
+
+    const watchdog = window.setInterval(() => {
+      if (video.paused || video.ended) tryPlay()
+    }, 1500)
 
     return () => {
-      video.removeEventListener('loadeddata', tryPlay)
+      events.forEach((eventName) =>
+        video.removeEventListener(eventName, tryPlay),
+      )
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('pointerdown', onInteract)
       window.removeEventListener('touchstart', onInteract)
-      window.removeEventListener('click', onInteract)
+      window.removeEventListener('keydown', onInteract)
+      window.clearInterval(watchdog)
     }
   }, [])
 
@@ -62,6 +90,8 @@ export default function Hero() {
           muted
           playsInline
           preload="auto"
+          disablePictureInPicture
+          controls={false}
         />
 
         <div className="noise-overlay pointer-events-none absolute inset-0 opacity-[0.7] mix-blend-overlay" />
