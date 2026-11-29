@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { ArrowRight } from 'lucide-react'
 import WordsPullUp from './WordsPullUp'
@@ -17,16 +18,50 @@ const HERO_VIDEO = '/hero.mp4'
 const ease = [0.16, 1, 0.3, 1] as const
 
 export default function Hero() {
+  const videoRef = useRef<HTMLVideoElement>(null)
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+
+    video.muted = true
+    video.defaultMuted = true
+    video.playsInline = true
+
+    const tryPlay = () => {
+      const playPromise = video.play()
+      if (playPromise !== undefined) {
+        playPromise.catch(() => {
+          // Autoplay can still fail until a user gesture; retry on interaction.
+        })
+      }
+    }
+
+    tryPlay()
+    video.addEventListener('loadeddata', tryPlay)
+    const onInteract = () => tryPlay()
+    window.addEventListener('touchstart', onInteract, { once: true })
+    window.addEventListener('click', onInteract, { once: true })
+
+    return () => {
+      video.removeEventListener('loadeddata', tryPlay)
+      window.removeEventListener('touchstart', onInteract)
+      window.removeEventListener('click', onInteract)
+    }
+  }, [])
+
   return (
     <section className="h-screen p-4 md:p-6">
       <div className="relative h-full w-full overflow-hidden rounded-2xl md:rounded-[2rem]">
         <video
+          ref={videoRef}
           className="absolute inset-0 h-full w-full object-cover"
           src={HERO_VIDEO}
           autoPlay
           loop
           muted
           playsInline
+          preload="auto"
         />
 
         <div className="noise-overlay pointer-events-none absolute inset-0 opacity-[0.7] mix-blend-overlay" />
